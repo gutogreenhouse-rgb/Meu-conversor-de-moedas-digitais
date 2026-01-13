@@ -1,0 +1,59 @@
+import streamlit as st
+import requests
+import pandas as pd
+import plotly.express as px
+
+# Configuração da página (Estilo Apple/Tesla)
+st.set_page_config(page_title="Crypto Analyst Pro", page_icon="📈", layout="wide")
+
+st.title("📊 Sistema de Inteligência de Mercado")
+st.sidebar.header("Painel de Controle")
+
+# Identificação do Analista
+analista = st.sidebar.text_input("Nome do Analista:", "Convidado")
+st.write(f"Bem-vindo, Sr. **{analista}**. Relatório de performance detalhado.")
+
+# --- BARRA LATERAL (GUIA E INPUTS) ---
+with st.sidebar.expander("📚 Guia de Moedas"):
+    st.write("bitcoin, ethereum, solana, cardano, dogecoin, ripple, chainlink.")
+
+ativo = st.sidebar.text_input("Digite a Criptomoeda:", "bitcoin").lower().strip()
+moeda_fiat = st.sidebar.selectbox("Moeda de Conversão:", ["brl", "usd", "eur"])
+quantidade = st.sidebar.number_input("Quantidade que possui:", min_value=0.0, value=1.0)
+anos = st.sidebar.slider("Anos de histórico:", 1, 10, 1)
+
+# --- EXECUÇÃO ---
+if st.sidebar.button("GERAR ANÁLISE"):
+    dias = anos * 365
+    url = f"https://api.coingecko.com/api/v3/coins/{ativo}/market_chart?vs_currency={moeda_fiat}&days={dias}"
+    
+    with st.spinner('Sincronizando com servidores globais...'):
+        try:
+            resposta = requests.get(url, timeout=30)
+            if resposta.status_code == 200:
+                dados = resposta.json()
+                precos = [p[1] for p in dados['prices']]
+                
+                # Cálculos
+                p_atual = precos[-1]
+                p_inicial = precos[0]
+                valor_total = p_atual * quantidade
+                lucro_perc = ((p_atual - p_inicial) / p_inicial) * 100
+                
+                # Exibição de Métricas
+                col1, col2, col3 = st.columns(3)
+                col1.metric("Patrimônio Atual", f"{moeda_fiat.upper()} {valor_total:,.2f}")
+                col2.metric("Preço Unitário", f"{p_atual:,.2f}")
+                col3.metric("Rentabilidade", f"{lucro_perc:+.2f}%")
+
+                # Gráfico Interativo (Plotly - Muito superior ao Matplotlib)
+                df = pd.DataFrame(precos, columns=['Preço'])
+                fig = px.line(df, y='Preço', title=f"Histórico de {anos} Anos: {ativo.upper()}")
+                st.plotly_chart(fig, use_container_width=True)
+                
+            else:
+                st.error("Erro: Servidor ocupado ou moeda não encontrada. Tente novamente em instantes.")
+        except Exception as e:
+            st.error(f"Falha de conexão: {e}")
+
+st.info("💡 Este sistema foi desenhado para análise de longo prazo com dados em tempo real.")
